@@ -213,6 +213,21 @@
   #btn-B{ right:22%; bottom:0; }
   #btn-A{ right:0; top:14%; }
 
+  .psp-face{
+    position:relative; width:36vw; max-width:200px; aspect-ratio:1/1; touch-action:none; display:none;
+  }
+  .psp-btn{
+    position:absolute; width:16vw; max-width:56px; height:16vw; max-height:56px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:17px;
+    color:#fff; box-shadow:0 8px 16px -6px rgba(0,0,0,.6), inset 0 2px 0 rgba(255,255,255,.3);
+    touch-action:none;
+  }
+  .psp-btn:active{ transform:scale(.94); filter:brightness(.9); }
+  #btn-TRIANGLE{ top:0; left:50%; transform:translateX(-50%); background:linear-gradient(160deg,#8ee6ab,#3f9f63); }
+  #btn-CIRCLE{ right:0; top:50%; transform:translateY(-50%); background:linear-gradient(160deg,#ff9a90,#c94b3f); }
+  #btn-CROSS{ bottom:0; left:50%; transform:translateX(-50%); background:linear-gradient(160deg,#8fc1ff,#3f6fae); }
+  #btn-SQUARE{ left:0; top:50%; transform:translateY(-50%); background:linear-gradient(160deg,#ff9ae6,#b34f9f); }
+
   .center-buttons{
     position:absolute; bottom:3vh; left:50%; transform:translateX(-50%);
     display:flex; gap:22px;
@@ -273,6 +288,26 @@
     </div>
   </div>
 
+  <!-- HOST: SYSTEM SELECT -->
+  <div class="screen" id="screen-host-system">
+    <div class="eyebrow">DISPLAY MODE</div>
+    <h1 class="title pixel">CHOOSE A SYSTEM</h1>
+    <p class="sub">This decides which emulator core loads and which controller layout your phone shows.</p>
+    <div class="role-grid">
+      <div class="role-card" id="pick-sys-gba">
+        <div class="glyph"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="6" width="18" height="12" rx="2" stroke="#8bff6b" stroke-width="1.6"/><circle cx="17" cy="12" r="1.4" fill="#8bff6b"/><path d="M7 10v4M5 12h4" stroke="#8bff6b" stroke-width="1.6" stroke-linecap="round"/></svg></div>
+        <h3>Game Boy Advance</h3>
+        <p>.gba ROMs. D-pad, A/B, L/R, Start/Select.</p>
+      </div>
+      <div class="role-card" id="pick-sys-psp">
+        <div class="glyph"><svg viewBox="0 0 24 24" fill="none"><rect x="2" y="7" width="20" height="10" rx="3" stroke="#8bff6b" stroke-width="1.6"/><circle cx="17" cy="12" r="1.3" fill="#8bff6b"/><path d="M6 10v4M4 12h4" stroke="#8bff6b" stroke-width="1.6" stroke-linecap="round"/></svg></div>
+        <h3>PlayStation Portable</h3>
+        <p>.iso/.cso ROMs. D-pad, △○✕□, L/R, Start/Select.</p>
+      </div>
+    </div>
+    <div class="row"><button class="btn ghost" id="sys-back-btn">Back</button></div>
+  </div>
+
   <!-- HOST: WAITING -->
   <div class="screen" id="screen-host-wait">
     <div class="eyebrow">DISPLAY MODE</div>
@@ -288,7 +323,7 @@
     <div class="filepick">
       <label class="pick-btn btn" for="rom-file">Choose ROM file</label>
       <input type="file" id="rom-file" accept=".gba,.zip">
-      <div class="sub" style="margin-top:10px; font-size:12px;">Pick a .gba file on this laptop to start the game.</div>
+      <div class="sub" id="rom-hint" style="margin-top:10px; font-size:12px;">Pick a .gba file on this laptop to start the game.</div>
       <div class="err" id="rom-err" style="margin-top:10px;"></div>
     </div>
     <div class="err" id="host-err"></div>
@@ -335,9 +370,16 @@
         <div class="dpad-arrow right">►</div>
       </div>
 
-      <div class="face-buttons">
+      <div class="face-buttons" id="face-buttons-gba">
         <div class="face-btn" id="btn-A">A</div>
         <div class="face-btn" id="btn-B">B</div>
+      </div>
+
+      <div class="psp-face" id="face-buttons-psp">
+        <div class="psp-btn" id="btn-TRIANGLE">▲</div>
+        <div class="psp-btn" id="btn-CIRCLE">○</div>
+        <div class="psp-btn" id="btn-CROSS">✕</div>
+        <div class="psp-btn" id="btn-SQUARE">□</div>
       </div>
 
       <div class="center-buttons">
@@ -356,9 +398,14 @@
   // ---------------- shared state ----------------
   var peer = null, conn = null;
   var role = null; // 'host' | 'ctrl'
-  var BTN = { B:0, A:8, SELECT:2, START:3, UP:4, DOWN:5, LEFT:6, RIGHT:7, L:10, R:11 };
+  var BTN = { B:0, A:8, Y:1, X:9, SELECT:2, START:3, UP:4, DOWN:5, LEFT:6, RIGHT:7, L:10, R:11 };
   var CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O/1/I/L ambiguity
   var PREFIX = "gbalink-";
+  var HOST_SYSTEM = "gba"; // set by host before pairing: 'gba' | 'psp'
+  var SYSTEM_INFO = {
+    gba: { core:"gba", accept:".gba,.zip", hint:"Pick a .gba file on this laptop to start the game." },
+    psp: { core:"psp", accept:".iso,.cso,.pbp,.zip", hint:"Pick a PSP .iso/.cso file on this laptop to start the game." }
+  };
 
   function show(id){
     document.querySelectorAll(".screen").forEach(function(s){ s.classList.remove("active"); s.style.display="none"; });
@@ -382,7 +429,7 @@
   // ---------------- role select ----------------
   document.getElementById("pick-host").addEventListener("click", function(){
     role = "host";
-    startHost();
+    show("screen-host-system");
   });
   document.getElementById("pick-ctrl").addEventListener("click", function(){
     role = "ctrl";
@@ -394,9 +441,23 @@
     document.body.classList.remove("needs-landscape");
     show("screen-role");
   });
+  document.getElementById("sys-back-btn").addEventListener("click", function(){
+    show("screen-role");
+  });
+  document.getElementById("pick-sys-gba").addEventListener("click", function(){
+    HOST_SYSTEM = "gba";
+    startHost();
+  });
+  document.getElementById("pick-sys-psp").addEventListener("click", function(){
+    HOST_SYSTEM = "psp";
+    startHost();
+  });
 
   // ================= HOST (laptop / display) =================
   function startHost(){
+    var info = SYSTEM_INFO[HOST_SYSTEM];
+    document.getElementById("rom-file").setAttribute("accept", info.accept);
+    document.getElementById("rom-hint").textContent = info.hint;
     show("screen-host-wait");
     attemptHostPeer(0);
   }
@@ -442,6 +503,7 @@
   function wireHostConnection(){
     conn.on("open", function(){
       document.getElementById("host-conn-text").textContent = "Controller connected";
+      conn.send({ t:"sys", sys:HOST_SYSTEM });
     });
     conn.on("data", function(data){
       if(!data || !data.t) return;
@@ -465,7 +527,7 @@
     show("screen-host-play");
 
     window.EJS_player = "#game";
-    window.EJS_core = "gba";
+    window.EJS_core = SYSTEM_INFO[HOST_SYSTEM].core;
     window.EJS_pathtodata = "https://cdn.emulatorjs.org/stable/data/";
     window.EJS_gameUrl = new Blob([new Uint8Array(arrayBuffer)]);
     window.EJS_gameName = name;
@@ -519,6 +581,11 @@
 
   function wireCtrlConnection(){
     conn.on("open", function(){
+      document.getElementById("ctrl-join-err").textContent = "Connected — waiting for game system…";
+    });
+    conn.on("data", function(data){
+      if(!data || data.t !== "sys") return;
+      applyCtrlSystem(data.sys === "psp" ? "psp" : "gba");
       document.getElementById("ctrl-join-err").textContent = "";
       document.body.classList.add("needs-landscape");
       show("screen-ctrl-pad");
@@ -530,6 +597,18 @@
       document.getElementById("ctrl-conn-dot").style.background = "var(--danger)";
       document.getElementById("ctrl-conn-text").textContent = "Connection lost";
     });
+  }
+
+  function applyCtrlSystem(sys){
+    var gbaFace = document.getElementById("face-buttons-gba");
+    var pspFace = document.getElementById("face-buttons-psp");
+    if(sys === "psp"){
+      gbaFace.style.display = "none";
+      pspFace.style.display = "block";
+    } else {
+      gbaFace.style.display = "block";
+      pspFace.style.display = "none";
+    }
   }
 
   // ---------------- controller input ----------------
@@ -554,6 +633,13 @@
   ["A","B","L","R","START","SELECT"].forEach(function(name){
     var el = document.getElementById("btn-" + name);
     if(el) bindDiscreteButton(el, name);
+  });
+
+  // PSP face buttons map to the same underlying RetroPad slots as GBA's A/B + SNES-style X/Y
+  var PSP_MAP = { TRIANGLE:"X", CIRCLE:"A", CROSS:"B", SQUARE:"Y" };
+  Object.keys(PSP_MAP).forEach(function(label){
+    var el = document.getElementById("btn-" + label);
+    if(el) bindDiscreteButton(el, PSP_MAP[label]);
   });
 
   // D-pad: 8-directional zone with diagonal support
